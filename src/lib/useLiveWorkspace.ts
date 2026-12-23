@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SteamworksApp, SteamBuild } from './steamworks'
 import { steamworks } from './steamworks'
+import { isCloudWorkspace } from './workspaceStore'
 
 type RevenueReport = Awaited<ReturnType<typeof steamworks.revenue>>
 
@@ -53,12 +54,14 @@ export function useLiveWorkspace(days = 30, hasFinancial = false): LiveWorkspace
       setBuilds(buildMap)
 
       if (hasFinancial) {
+        // Cloud syncs day by day through short batched requests, so it needs a longer ceiling.
+        const cloudLimit = isCloudWorkspace() ? 60 * 60_000 : 0
         setRevenue(
           await withTimeout(
             steamworks.revenue(days),
-            days === 0 ? 180_000 : 60_000,
+            cloudLimit || (days === 0 ? 180_000 : 60_000),
             days === 0
-              ? '汇总全部历史数据超时（已超过 3 分钟），请先选择 90 天，或稍后重试'
+              ? '首次同步全部历史较慢且会分批请求。已同步的数据会被缓存，请稍后再点一次即可继续'
               : '读取收入数据超时，请稍后重试',
           ),
         )

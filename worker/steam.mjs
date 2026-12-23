@@ -13,8 +13,8 @@ async function partner(env, path, params, financial = false) {
   const url = new URL(`https://partner.steam-api.com${path}`)
   Object.entries({ ...params, key }).forEach(([k, v]) => url.searchParams.set(k, String(v)))
   let response
-  try { response = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: 'error' }) }
-  catch { throw new HttpError(502, 'Steamworks 请求超时或网络不可达') }
+  try { response = await fetch(url, { signal: AbortSignal.timeout(20000) }) }
+  catch (error) { throw new HttpError(502, `Steamworks 请求超时或网络不可达 [${error?.name}: ${error?.message}]`) }
   if (!response.ok) throw new HttpError(502, `Steamworks 返回 ${response.status}，请检查密钥权限和 IP 限制`)
   try { return await response.json() } catch { throw new HttpError(502, 'Steamworks 返回格式错误') }
 }
@@ -50,8 +50,11 @@ function refunds(row) {
 }
 
 async function salesDay(env, date) {
-  // At most 35 upstream pages per request, leaving room within Workers Free limits.
-  return cached(env, `sales:${date}`, 1800, async () => {
+  const day = date.replaceAll('/', '-')
+  const age = Math.floor((Date.now() - Date.parse(`${day}T00:00:00Z`)) / 86400000)
+  // Settled days never change, so keep them for a week; today/yesterday stay short-lived.
+  const ttl = Number.isFinite(age) && age > 2 ? 7 * 24 * 3600 : 1800
+  return cached(env, `sales:${day}`, ttl, async () => {
     let mark = 0
     const names = new Map()
     const totals = new Map()
@@ -88,6 +91,84 @@ async function salesDay(env, date) {
   })
 }
 
+async function allDates(env) {
+  return cached(env, 'dates:all', 600, async () => {
+    const seen = []
+    let mark = 0
+    for (let page = 0; page < 5; page++) {
+      const data = await partner(env, '/IPartnerFinancialsService/GetChangedDatesForPartner/v001/', { highwatermark: mark }, true)
+      const batch = array(data?.response?.dates).map(String)
+      if (!batch.every((v) => /^\d{4}[-/]\d{2}[-/]\d{2}$/.test(v))) throw new HttpError(502, 'Steamworks 日期格式错误')
+      seen.push(...batch)
+      const next = data?.response?.highwatermark ?? data?.response?.max_id
+      if (next === undefined || String(next) === String(mark) || batch.length === 0) break
+      mark = next
+    }
+    return [...new Set(seen.map((v) => v.replaceAll('/', '-')))].sort()
+  })
+}
+
+function targetDates(all, days) {
+  if (days > 0) return all.slice(-Math.min(days, 90))
+  if (all.length > 1500) throw new HttpError(422, `历史共 ${all.length} 天，超过 1500 天上限，请选择 90 天区间`)
+  return all
+}
+
+export async function revenueSync(env, days, batch) {
+  const all = await allDates(env)
+  const target = targetDates(all, days)
+  const rows = await env.DB.prepare("SELECT key FROM api_cache WHERE key LIKE 'sales:%' AND expires_at > ?").bind(Date.now()).all()
+  const have = new Set((rows.results ?? []).map((row) => String(row.key).slice(6)))
+  const missing = target.filter((date) => !have.has(date))
+  const todo = missing.slice(0, Math.min(Math.max(batch, 1), 12))
+  let synced = 0
+  let lastError = null
+  for (const date of todo) {
+    try {
+      await salesDay(env, date)
+      synced += 1
+    } catch (error) {
+      lastError = error instanceof HttpError ? error.message : '同步失败'
+    }
+  }
+  const remaining = missing.length - synced
+  return { total: target.length, cached: target.length - missing.length, synced, remaining, lastError, done: remaining <= 0 }
+}
+
+export async function revenueSummary(env, days) {
+  const all = await allDates(env)
+  const target = targetDates(all, days)
+  const wanted = new Set(target)
+  const rows = await env.DB.prepare("SELECT key, value FROM api_cache WHERE key LIKE 'sales:%'").all()
+  const byDate = new Map()
+  for (const row of rows.results ?? []) {
+    const key = String(row.key).slice(6)
+    if (wanted.has(key)) byDate.set(key, JSON.parse(row.value))
+  }
+  const series = []
+  const appMap = new Map()
+  for (const date of [...wanted].sort()) {
+    const day = byDate.get(date)
+    if (!day) continue
+    series.push({ date: day.date, gross: day.gross, net: day.net, units: day.units, grossUnits: day.grossUnits, refunds: day.refunds, refundUnits: day.refundUnits, tax: day.tax })
+    for (const app of day.apps ?? []) {
+      const current = appMap.get(app.appid) ?? { appid: app.appid, name: app.name, ...zero() }
+      for (const key of Object.keys(zero())) current[key] += app[key] ?? 0
+      appMap.set(app.appid, current)
+    }
+  }
+  const totals = zero()
+  for (const day of series) for (const key of Object.keys(totals)) totals[key] += day[key]
+  for (const key of ['gross', 'net', 'refunds', 'tax']) totals[key] = round(totals[key])
+  const apps = [...appMap.values()]
+    .map((item) => {
+      for (const key of ['gross', 'net', 'refunds', 'tax']) item[key] = round(item[key])
+      return item
+    })
+    .sort((a, b) => b.gross - a.gross)
+  return { days, dates: series.map((day) => day.date), series, apps, totals, expected: target.length, synced: series.length }
+}
+
 export async function steamRoute(env, url) {
   const path = url.pathname
   if (path.endsWith('/apps')) return { apps: await apps(env, url.searchParams.get('refresh') === '1') }
@@ -105,6 +186,15 @@ export async function steamRoute(env, url) {
       } catch (error) { builds[appid] = []; errors.push(`App ${appid} ${error.message}`) }
     }
     return { builds, errors }
+  }
+  if (path.endsWith('/revenue-sync') || path.endsWith('/revenue-summary')) {
+    const rawDays = Number(url.searchParams.get('days') ?? 30)
+    const days = rawDays <= 0 ? 0 : Math.min(90, Math.max(1, Math.floor(rawDays)))
+    if (path.endsWith('/revenue-sync')) {
+      const rawBatch = Number(url.searchParams.get('batch') ?? 8)
+      return revenueSync(env, days, Number.isFinite(rawBatch) ? Math.floor(rawBatch) : 8)
+    }
+    return revenueSummary(env, days)
   }
   if (path.endsWith('/revenue-dates')) {
     const mark = url.searchParams.get('mark') ?? '0'

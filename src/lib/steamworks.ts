@@ -32,35 +32,23 @@ export const steamworks = {
   builds: (appids: number[]) => request<{ builds: Record<string, SteamBuild[]>; errors: string[] }>(`/api/steamworks/builds?appids=${appids.join(',')}`),
   revenue: async (days: number): Promise<RevenueReport> => {
     if (!isCloudWorkspace()) return request<RevenueReport>(`/api/steamworks/revenue?days=${days}`)
-    const dates: string[] = []
-    let mark = '0'
-    for (let page = 0; page < 100; page++) {
-      const result = await request<{ dates: string[]; next: string | null }>(`/api/steamworks/revenue-dates?mark=${encodeURIComponent(mark)}`)
-      dates.push(...result.dates)
-      if (!result.next) break
-      if (page === 99) throw new Error('历史日期超过同步分页上限，未返回部分汇总')
-      mark = result.next
-    }
-    const sortedDates = [...new Set(dates)].sort((a, b) => a.replaceAll('/', '-').localeCompare(b.replaceAll('/', '-')))
-    if (days <= 0 && sortedDates.length > 1500) throw new Error('历史数据超过 1500 天上限，请选择较短区间，未返回部分汇总')
-    const unique = days > 0 ? sortedDates.slice(-Math.min(days, 90)) : sortedDates
-    const series: RevenueDay[] = []
-    const appMap = new Map<number, RevenueApp>()
-    for (const date of unique) {
-      const day = await request<{ date: string; apps: RevenueApp[]; gross: number; net: number; units: number; grossUnits: number; refunds: number; refundUnits: number; tax: number }>(`/api/steamworks/revenue-day?date=${encodeURIComponent(date)}`)
-      series.push({ date: day.date, gross: day.gross, net: day.net, units: day.units, grossUnits: day.grossUnits, refunds: day.refunds, refundUnits: day.refundUnits, tax: day.tax })
-      for (const app of day.apps) {
-        const current = appMap.get(app.appid) ?? { appid: app.appid, name: app.name, gross: 0, net: 0, units: 0, grossUnits: 0, refunds: 0, refundUnits: 0, tax: 0 }
-        for (const key of ['gross', 'net', 'units', 'grossUnits', 'refunds', 'refundUnits', 'tax'] as const) current[key] += app[key]
-        appMap.set(app.appid, current)
+    for (let round = 0; round < 400; round += 1) {
+      const step = await request<{ remaining: number; synced: number; lastError: string | null; done: boolean }>(
+        `/api/steamworks/revenue-sync?days=${days}&batch=8`,
+      )
+      if (step.done) break
+      if (step.remaining > 0 && step.synced === 0) {
+        throw new Error(step.lastError ?? 'Steamworks 收入同步失败，请稍后重试')
       }
+      if (round === 399) throw new Error('收入历史过多，首次同步未完成，请稍后再点一次继续（已同步部分已缓存）')
     }
-    const totals = series.reduce((total, day) => {
-      for (const key of ['gross', 'net', 'units', 'grossUnits', 'refunds', 'refundUnits', 'tax'] as const) total[key] += day[key]
-      return total
-    }, { gross: 0, net: 0, units: 0, grossUnits: 0, refunds: 0, refundUnits: 0, tax: 0 })
-    for (const key of ['gross', 'net', 'refunds', 'tax'] as const) totals[key] = Math.round(totals[key] * 100) / 100
-    return { days, dates: series.map((day) => day.date), series, apps: [...appMap.values()].sort((a, b) => b.gross - a.gross), totals }
+    const report = await request<RevenueReport & { expected: number; synced: number }>(
+      `/api/steamworks/revenue-summary?days=${days}`,
+    )
+    if (report.expected > report.synced) {
+      throw new Error(`收入数据尚未同步完成（${report.synced}/${report.expected} 天），请再点一次重试`)
+    }
+    return report
   },
   wishlist: (appid: number, days = 7) => request<WishlistReport>(`/api/steamworks/wishlist?appid=${appid}&days=${days}`),
   dlc: (appid: number) => request<DlcReport>(`/api/steamworks/dlc?appid=${appid}`),

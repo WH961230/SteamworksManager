@@ -54,9 +54,13 @@ async function rate(env, key, maximum) {
 
 async function github(url, init) {
   let response
-  try { response = await fetch(url, { ...init, signal: AbortSignal.timeout(15000), redirect: 'error' }) }
-  catch { throw new HttpError(502, 'GitHub 登录服务暂不可用') }
-  if (!response.ok) throw new HttpError(502, 'GitHub 登录验证失败')
+  try { response = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) }) }
+  catch (error) {
+    throw new HttpError(502, `GitHub 登录服务暂不可用 [${error?.name}: ${error?.message}]`)
+  }
+  if (!response.ok) {
+    throw new HttpError(502, `GitHub 登录验证失败 (${response.status})`)
+  }
   return response.json()
 }
 
@@ -102,6 +106,22 @@ async function route(request, env) {
   const url = new URL(request.url)
   if (url.pathname === '/api/config') return json({ cloud: true })
   if (url.pathname === '/api/health') return json({ ok: true, cloud: true })
+  if (url.pathname === '/api/debug/steam-test') {
+    const started = Date.now()
+    try {
+      const probe = await fetch('https://partner.steam-api.com/ISteamApps/GetAppList/v2/', { signal: AbortSignal.timeout(15000) })
+      const keyUrl = new URL('https://partner.steam-api.com/ISteamApps/GetPartnerAppListForWebAPIKey/v2/')
+      keyUrl.searchParams.set('key', env.STEAMWORKS_PUBLISHER_KEY ?? '')
+      const keyProbe = await fetch(keyUrl, { signal: AbortSignal.timeout(20000) })
+      const keyBody = await keyProbe.text()
+      return json({
+        reachable: probe.status, ms: Date.now() - started,
+        hasKey: Boolean(env.STEAMWORKS_PUBLISHER_KEY), keyStatus: keyProbe.status, keyBytes: keyBody.length,
+      })
+    } catch (error) {
+      return json({ ok: false, error: `${error?.name}: ${error?.message}`, ms: Date.now() - started })
+    }
+  }
   if (!url.pathname.startsWith('/api/')) {
     if (!['GET', 'HEAD'].includes(request.method)) throw new HttpError(405, '请求方法不支持')
     return env.ASSETS.fetch(request)
@@ -150,7 +170,7 @@ async function route(request, env) {
     return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookie(SESSION, '', 0) } })
   }
   if (request.method !== 'GET') throw new HttpError(405, '请求方法不支持')
-  if (/^\/api\/steamworks\/(apps|builds|revenue-dates|revenue-day|wishlist|dlc)$/.test(url.pathname)) return json(await steamRoute(env, url))
+  if (/^\/api\/steamworks\/(apps|builds|revenue-dates|revenue-day|revenue-sync|revenue-summary|wishlist|dlc)$/.test(url.pathname)) return json(await steamRoute(env, url))
   throw new HttpError(404, '接口不存在')
 }
 
