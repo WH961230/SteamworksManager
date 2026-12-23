@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>卡片高光效果预览 · Steamline</title>
+<style>
+  :root {
+    --fg: #e8edf6;
+    --muted: #8a96ab;
+    --faint: #5f6a7e;
+    --brand-300: #8ecdf6;
+    --brand-400: #66b8ef;
+    --mint-400: #4ddcb0;
+    --panel-top: rgba(21, 28, 41, 0.92);
+    --panel-bottom: rgba(11, 15, 23, 0.94);
+    --line: rgba(255, 255, 255, 0.065);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 56px 32px 96px;
+    color: var(--fg);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(1100px 560px at 6% -14%, rgba(63, 151, 219, 0.15), transparent 62%),
+      radial-gradient(900px 520px at 94% -8%, rgba(157, 141, 255, 0.11), transparent 58%),
+      radial-gradient(900px 700px at 55% 114%, rgba(77, 220, 176, 0.05), transparent 62%),
+      #060910;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  header { margin-bottom: 40px; }
+
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  h1 {
+    margin: 10px 0 8px;
+    font-size: clamp(24px, 3.2vw, 32px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .sub { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 22px 0 8px;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.25);
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .toggle input { accent-color: var(--brand-400); margin: 0; }
+  .toggle.on { color: var(--fg); border-color: rgba(102, 184, 239, 0.42); }
+
+  .hint { font-size: 11px; color: var(--faint); }
+
+  section { margin-top: 34px; }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .section-title { font-size: 14px; font-weight: 600; }
+
+  .badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(77, 220, 176, 0.35);
+    background: rgba(77, 220, 176, 0.12);
+    color: var(--mint-400);
+  }
+
+  .section-desc { font-size: 11.5px; color: var(--faint); }
+
+  .grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
+
+  /* ---------- base panel (与 Steamline .panel 一致) ---------- */
+  .panel {
+    position: relative;
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.045),
+      0 26px 50px -34px rgba(0, 0, 0, 0.9);
+    padding: 16px;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-label { font-size: 11px; color: var(--muted); }
+
+  .card-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--brand-300);
+    font-size: 12px;
+  }
+
+  .card-value {
+    margin-top: 10px;
+    font-size: 23px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-value.mint { color: var(--mint-400); }
+
+  .card-hint { margin-top: 8px; font-size: 10px; color: var(--faint); }
+
+  /* ---------- 高光效果 ---------- */
+
+  /* 跟随光标的内部光斑 */
+  .glow { position: relative; }
+
+  .glow::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(
+      320px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(102, 184, 239, 0.16),
+      transparent 70%
+    );
+    opacity: 0;
+    transition: opacity 0.32s ease;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* 跟随光标的边缘高光描边 */
+  .glow::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      300px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(142, 205, 246, 0.62),
+      rgba(142, 205, 246, 0.1) 45%,
+      transparent 66%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 0.32s ease;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .glow:hover::before { opacity: 1; }
+
+  /* 变体 A：只有内部光斑 */
+  .variant-a:hover { border-color: rgba(255, 255, 255, 0.12); }
+
+  /* 变体 B：光斑 + 边缘描边高光 */
+  .variant-b:hover {
+    border-color: rgba(102, 184, 239, 0.3);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 32px 60px -30px rgba(0, 0, 0, 0.95);
+  }
+  .variant-b:hover::after { opacity: 1; }
+
+  /* 变体 C：光斑 + 斜向扫光 */
+  .variant-c::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    bottom: -40%;
+    left: -30%;
+    width: 42%;
+    transform: translateX(-220%) skewX(-18deg);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.14) 42%,
+      rgba(140, 205, 246, 0.3) 55%,
+      transparent
+    );
+    filter: blur(7px);
+    opacity: 0;
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .variant-c:hover::after {
+    transform: translateX(420%) skewX(-18deg);
+    opacity: 1;
+  }
+
+  /* 关闭高光时全部归零 */
+  body.no-glow .glow::before,
+  body.no-glow .glow::after,
+  body.no-glow .variant-c::after { opacity: 0 !important; }
+
+  body.no-glow .variant-b:hover {
+    border-color: var(--line);
+  }
+
+  footer {
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    font-size: 11px;
+    color: var(--faint);
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="eyebrow">STEAMLINE · UI PREVIEW</div>
+      <h1>卡片高光效果预览</h1>
+      <p class="sub">
+        鼠标移到卡片上查看效果。三种变体都基于现有 <code>.panel</code> 的圆角、渐变和描边，
+        只增加一层跟随光标的高光，不改动卡片布局与配色。
+      </p>
+      <div class="controls">
+        <label class="toggle on" id="toggle">
+          <input type="checkbox" id="glowToggle" checked />
+          启用高光
+        </label>
+        <span class="hint">关闭开关可对比「无高光」的原始卡片</span>
+      </div>
+    </header>
+
+    <!-- 变体 A -->
+    <section>
+      <div class="section-head">
+        <span class="section-title">变体 A · 内部光斑</span>
+        <span class="section-desc">光标位置浮现柔和蓝色光晕，最克制</span>
+      </div>
+      <div class="grid">
+        <div class="panel glow variant-a">
+          <div class="card-top">
+            <span class="card-label">总销售额</span>
+            <span class="card-icon">◈</span>
+          </div>
+          <div class="card-value">$1,706</div>
+          <div class="card-hint">玩家支付总额（含税）</div>
+        </div>
+        <div class="panel glow variant-a">
+          <div class="card-top">
+            <span class="card-label">总净收入</span>
+            <span class="card-icon">▲</span>
+          </div>
+          <div class="card-value mint">$971</div>
+          <div class="card-hint">毛收入 − 退款 − 税</div>
+        </div>
+        <div class="panel glow variant-a">
+          <div class="card-top">
+            <span class="card-label">总销量</span>
+            <span class="card-icon">▦</span>
+          </div>
+          <div class="card-value">785</div>
+          <div class="card-hint">卖出份数</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 变体 B -->
+    <section>
+      <div class="section-head">
+        <span class="section-title">变体 B · 光斑 + 边缘高光</span>
+        <span class="badge">推荐</span>
+        <span class="section-desc">光斑同时点亮卡片描边，层次更明显</span>
+      </div>
+      <div class="grid">
+        <div class="panel glow variant-b">
+          <div class="card-top">
+            <span class="card-label">总销售额</span>
+            <span class="card-icon">◈</span>
+          </div>
+          <div class="card-value">$1,706</div>
+          <div class="card-hint">玩家支付总额（含税）</div>
+        </div>
+        <div class="panel glow variant-b">
+          <div class="card-top">
+            <span class="card-label">总净收入</span>
+            <span class="card-icon">▲</span>
+          </div>
+          <div class="card-value mint">$971</div>
+          <div class="card-hint">毛收入 − 退款 − 税</div>
+        </div>
+        <div class="panel glow variant-b">
+          <div class="card-top">
+            <span class="card-label">总销量</span>
+            <span class="card-icon">▦</span>
+          </div>
+          <div class="card-value">785</div>
+          <div class="card-hint">卖出份数</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 变体 C -->
+    <section>
+      <div class="section-head">
+        <span class="section-title">变体 C · 光斑 + 斜向扫光</span>
+        <span class="section-desc">在 B 的基础上叠加一道扫光，动感更强</span>
+      </div>
+      <div class="grid">
+        <div class="panel glow variant-c">
+          <div class="card-top">
+            <span class="card-label">总销售额</span>
+            <span class="card-icon">◈</span>
+          </div>
+          <div class="card-value">$1,706</div>
+          <div class="card-hint">玩家支付总额（含税）</div>
+        </div>
+        <div class="panel glow variant-c">
+          <div class="card-top">
+            <span class="card-label">总净收入</span>
+            <span class="card-icon">▲</span>
+          </div>
+          <div class="card-value mint">$971</div>
+          <div class="card-hint">毛收入 − 退款 − 税</div>
+        </div>
+        <div class="panel glow variant-c">
+          <div class="card-top">
+            <span class="card-label">总销量</span>
+            <span class="card-icon">▦</span>
+          </div>
+          <div class="card-value">785</div>
+          <div class="card-hint">卖出份数</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      预览页仅用于确认效果，未改动 Steamline 任何现有组件。确认变体后可统一应用到所有卡片。
+    </footer>
+  </div>
+
+  <script>
+    const cards = document.querySelectorAll('.glow')
+
+    const bind = (card) => {
+      card.addEventListener('pointermove', (event) => {
+        const rect = card.getBoundingClientRect()
+        card.style.setProperty('--mx', `${event.clientX - rect.left}px`)
+        card.style.setProperty('--my', `${event.clientY - rect.top}px`)
+      })
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--mx', '50%')
+        card.style.setProperty('--my', '50%')
+      })
+    }
+
+    cards.forEach(bind)
+
+    const toggle = document.getElementById('glowToggle')
+    const toggleWrap = document.getElementById('toggle')
+    toggle.addEventListener('change', () => {
+      document.body.classList.toggle('no-glow', !toggle.checked)
+      toggleWrap.classList.toggle('on', toggle.checked)
+    })
+  </script>
+</body>
+</html>

@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>科技感页面切换动效 · Transition Lab</title>
+<style>
+  :root {
+    --bg: #04070c;
+    --cyan: #5ef2ff;
+    --blue: #4aa8ff;
+    --violet: #a78bfa;
+    --mint: #7dffb2;
+    --amber: #ffb86b;
+    --rose: #ff7a9c;
+    --text: #dbe9f5;
+    --muted: #6f8ba3;
+    --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(94, 242, 255, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(94, 242, 255, .045) 1px, transparent 1px);
+    background-size: 52px 52px;
+    -webkit-mask-image: radial-gradient(circle at 50% 25%, #000 0%, transparent 78%);
+    mask-image: radial-gradient(circle at 50% 25%, #000 0%, transparent 78%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% -10%, rgba(74, 168, 255, .15), transparent 55%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header, nav, main, footer { position: relative; z-index: 1; }
+
+  header { padding: 30px clamp(18px, 4vw, 40px) 4px; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .3em;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 10px 0 0;
+    font-size: clamp(22px, 3.2vw, 36px);
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: #fff;
+  }
+
+  header p {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+    max-width: 680px;
+  }
+
+  #effects {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 18px clamp(18px, 4vw, 40px) 4px;
+  }
+
+  #effects button {
+    appearance: none;
+    border: 1px solid rgba(94, 242, 255, .18);
+    background: rgba(94, 242, 255, .05);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .06em;
+    padding: 9px 14px;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: color .2s, border-color .2s, background .2s, box-shadow .2s;
+  }
+
+  #effects button b { display: block; font-weight: 600; }
+  #effects button span { display: block; margin-top: 2px; font-size: 9px; opacity: .6; letter-spacing: .14em; }
+  #effects button:hover { color: var(--text); border-color: rgba(94, 242, 255, .42); }
+
+  #effects button.active {
+    color: #04121b;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    border-color: transparent;
+    box-shadow: 0 0 26px rgba(94, 242, 255, .35);
+  }
+  #effects button.active span { opacity: .75; }
+
+  main {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 14px clamp(18px, 4vw, 40px);
+  }
+
+  .stage {
+    position: relative;
+    width: min(100%, 940px);
+    aspect-ratio: 16 / 10;
+    border-radius: 20px;
+    border: 1px solid rgba(94, 242, 255, .2);
+    background:
+      radial-gradient(circle at 50% 0%, rgba(74, 168, 255, .14), transparent 62%),
+      rgba(6, 12, 20, .92);
+    overflow: hidden;
+    perspective: 1600px;
+    transform-style: preserve-3d;
+    box-shadow: 0 50px 140px -50px rgba(0, 0, 0, .95), inset 0 0 70px rgba(74, 168, 255, .06);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .scanlines {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px);
+    mix-blend-mode: overlay;
+  }
+
+  .layer {
+    position: absolute;
+    inset: 0;
+    padding: clamp(18px, 3.6vw, 32px);
+    z-index: 2;
+    backface-visibility: hidden;
+    transform-style: preserve-3d;
+    will-change: transform, opacity, clip-path, filter;
+  }
+
+  .layer.enter { z-index: 3; }
+
+  /* 页面内元素依次浮现（staggered reveal） */
+  .reveal {
+    opacity: 0;
+    transform: translateY(14px) scale(.97);
+    filter: blur(6px);
+    will-change: transform, opacity, filter;
+  }
+  .layer.enter .reveal {
+    animation: revealUp .6s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .layer.current .reveal {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  @keyframes revealUp {
+    to { opacity: 1; transform: none; filter: none; }
+  }
+
+  .page {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(12px, 2.2vw, 22px);
+  }
+
+  .hud-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .2em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .live { display: inline-flex; align-items: center; gap: 6px; color: var(--mint); }
+  .live i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: 0 0 10px var(--mint);
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .hud-sub {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .26em;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+
+  .hud-title {
+    margin: 6px 0 0;
+    font-size: clamp(24px, 4.2vw, 44px);
+    font-weight: 700;
+    letter-spacing: -.03em;
+    color: #fff;
+    line-height: 1.05;
+  }
+
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+  .metric {
+    border: 1px solid rgba(94, 242, 255, .12);
+    background: rgba(94, 242, 255, .035);
+    border-radius: 12px;
+    padding: 11px 13px;
+  }
+  .metric span {
+    display: block;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: .16em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .metric b {
+    display: block;
+    margin-top: 6px;
+    font-size: clamp(16px, 2.4vw, 24px);
+    color: var(--cyan);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+
+  .stack { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #9fb6c9;
+  }
+  .row em { color: var(--cyan); font-style: normal; }
+
+  .bar {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(94, 242, 255, .1);
+    overflow: hidden;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--cyan), var(--blue));
+    box-shadow: 0 0 14px rgba(94, 242, 255, .5);
+  }
+  .bar.big { height: 10px; }
+
+  .nodes { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+  .node {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid rgba(94, 242, 255, .1);
+    background: rgba(94, 242, 255, .025);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .06em;
+    color: #bcd2e2;
+  }
+  .node em { margin-left: auto; font-style: normal; color: var(--muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .dot.off { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
+
+  .countdown {
+    font-family: var(--mono);
+    font-size: clamp(30px, 6vw, 64px);
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 30px rgba(94, 242, 255, .45);
+  }
+
+  /* ============ 1. 故障扫描 GLITCH ============ */
+  [data-effect="glitch"] .layer.enter { animation: glitchIn 1s steps(1, end) both; }
+  [data-effect="glitch"] .layer.leave { animation: glitchOut 1s steps(1, end) both; }
+
+  @keyframes glitchIn {
+    0%   { opacity: 0; clip-path: inset(50% 0 50% 0); transform: translateX(-8px); filter: hue-rotate(90deg) brightness(2.2); }
+    10%  { opacity: 1; clip-path: inset(42% 0 42% 0); }
+    20%  { clip-path: inset(0 0 78% 0); transform: translateX(9px); }
+    30%  { clip-path: inset(64% 0 0 0); transform: translateX(-11px); }
+    40%  { clip-path: inset(0 0 30% 0); transform: translateX(7px); }
+    50%  { clip-path: inset(18% 0 52% 0); transform: translateX(-4px); filter: hue-rotate(30deg) brightness(1.5); }
+    62%  { clip-path: inset(0); transform: translateX(3px); filter: brightness(1.15); }
+    74%  { transform: translateX(-2px); }
+    86%  { transform: translateX(1px); }
+    100% { opacity: 1; clip-path: inset(0); transform: none; filter: none; }
+  }
+  @keyframes glitchOut {
+    0%   { opacity: 1; clip-path: inset(0); transform: none; }
+    14%  { clip-path: inset(0 0 60% 0); transform: translateX(11px); filter: hue-rotate(120deg); }
+    28%  { clip-path: inset(40% 0 0 0); transform: translateX(-13px); }
+    42%  { clip-path: inset(0 0 20% 0); transform: translateX(9px); }
+    56%  { clip-path: inset(10% 0 70% 0); transform: translateX(-7px); }
+    70%  { clip-path: inset(70% 0 0 0); opacity: .75; transform: translateX(5px); }
+    100% { opacity: 0; clip-path: inset(50% 0 50% 0); transform: translateX(-5px); }
+  }
+
+  /* ============ 2. 3D 翻页 FLIP ============ */
+  [data-effect="flip3d"] .layer.enter { animation: flipIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="flip3d"] .layer.leave { animation: flipOut 1s cubic-bezier(.2, .8, .2, 1) both; }
+
+  @keyframes flipIn {
+    0%   { opacity: 0; transform: rotateY(92deg) translateZ(140px); filter: brightness(1.8); }
+    55%  { opacity: 1; }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes flipOut {
+    0%   { opacity: 1; transform: none; }
+    40%  { opacity: .9; }
+    100% { opacity: 0; transform: rotateY(-92deg) translateZ(140px); filter: brightness(.35); }
+  }
+
+  /* ============ 3. 全息虹膜 IRIS ============ */
+  [data-effect="iris"] .layer.enter { animation: irisIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="iris"] .layer.leave { animation: irisOut 1s ease both; }
+
+  @keyframes irisIn {
+    0%   { clip-path: circle(0% at 50% 50%); filter: brightness(1.9) saturate(1.5); }
+    60%  { clip-path: circle(78% at 50% 50%); }
+    100% { clip-path: circle(150% at 50% 50%); filter: none; }
+  }
+  @keyframes irisOut {
+    0%   { opacity: 1; transform: scale(1); filter: none; }
+    100% { opacity: 0; transform: scale(1.08); filter: blur(7px) brightness(.55); }
+  }
+
+  /* ============ 4. 激光帘幕 CURTAIN ============ */
+  [data-effect="curtain"] .layer.enter { animation: curtainIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="curtain"] .layer.leave { animation: curtainOut 1s cubic-bezier(.2, .8, .2, 1) both; }
+
+  @keyframes curtainIn {
+    0%   { clip-path: inset(0 50% 0 50%); filter: brightness(2.2); }
+    60%  { clip-path: inset(0 0 0 0); }
+    100% { clip-path: inset(0); filter: none; }
+  }
+  @keyframes curtainOut {
+    0%   { clip-path: inset(0); opacity: 1; }
+    60%  { clip-path: inset(0 50% 0 50%); opacity: .85; }
+    100% { clip-path: inset(0 50% 0 50%); opacity: 0; }
+  }
+
+  .stage.switching[data-effect="curtain"]::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
+    background: linear-gradient(180deg, transparent, #fff 18%, var(--cyan) 50%, #fff 82%, transparent);
+    box-shadow: 0 0 30px 8px rgba(94, 242, 255, .7);
+    z-index: 15;
+    animation: laser 1s ease both;
+    pointer-events: none;
+  }
+  @keyframes laser {
+    0%   { opacity: 0; transform: scaleY(0); }
+    25%  { opacity: 1; transform: scaleY(1); }
+    72%  { opacity: 1; transform: scaleY(1); }
+    100% { opacity: 0; transform: scaleY(1); }
+  }
+
+  /* ============ 5. 曲速穿越 WARP ============ */
+  [data-effect="warp"] .layer.enter { animation: warpIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="warp"] .layer.leave { animation: warpOut 1s cubic-bezier(.4, 0, .6, 1) both; }
+
+  @keyframes warpIn {
+    0%   { opacity: 0; transform: scale(.22) translateZ(-900px); filter: blur(20px) brightness(2.6); }
+    50%  { opacity: 1; }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes warpOut {
+    0%   { opacity: 1; transform: none; filter: none; }
+    100% { opacity: 0; transform: scale(2.7) translateZ(650px); filter: blur(18px) brightness(2.1); }
+  }
+
+  /* ============ 6. 数据流 MATRIX ============ */
+  [data-effect="matrix"] .layer.enter { animation: matrixIn 1s steps(22, end) both; }
+  [data-effect="matrix"] .layer.leave { animation: matrixOut .85s steps(18, end) both; }
+
+  @keyframes matrixIn {
+    0%   { clip-path: inset(100% 0 0 0); filter: hue-rotate(120deg) brightness(1.7); }
+    100% { clip-path: inset(0); filter: none; }
+  }
+  @keyframes matrixOut {
+    0%   { clip-path: inset(0); opacity: 1; }
+    100% { clip-path: inset(0 0 100% 0); opacity: .55; }
+  }
+
+  .stage.switching[data-effect="matrix"]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 14;
+    background: repeating-linear-gradient(0deg, transparent 0 13px, rgba(125, 255, 178, .22) 13px 14px);
+    animation: matrixRain .9s linear both;
+    pointer-events: none;
+    mix-blend-mode: screen;
+  }
+  @keyframes matrixRain {
+    0%   { opacity: 0; transform: translateY(-100%); }
+    30%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(100%); }
+  }
+
+  /* ============ 7. HUD 滑移 SLIDE ============ */
+  [data-effect="slideHud"] .layer.enter { animation: slideIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="slideHud"] .layer.leave { animation: slideOut 1s cubic-bezier(.2, .8, .2, 1) both; }
+
+  @keyframes slideIn {
+    0%   { opacity: 0; transform: translateX(15%); filter: brightness(1.7); }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes slideOut {
+    0%   { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateX(-15%); filter: brightness(.55); }
+  }
+
+  .stage.switching[data-effect="slideHud"] {
+    animation: hudFrame 1s ease both;
+  }
+  @keyframes hudFrame {
+    0%   { border-color: rgba(94, 242, 255, .2); box-shadow: 0 50px 140px -50px rgba(0, 0, 0, .95), inset 0 0 70px rgba(74, 168, 255, .06); }
+    45%  { border-color: rgba(94, 242, 255, .85); box-shadow: 0 50px 140px -50px rgba(0, 0, 0, .95), inset 0 0 90px rgba(94, 242, 255, .22), 0 0 40px rgba(94, 242, 255, .25); }
+    100% { border-color: rgba(94, 242, 255, .2); box-shadow: 0 50px 140px -50px rgba(0, 0, 0, .95), inset 0 0 70px rgba(74, 168, 255, .06); }
+  }
+
+  /* ============ 8. 雷达扫描 RADAR ============ */
+  [data-effect="radar"] .layer.enter { animation: radarIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="radar"] .layer.leave { animation: radarOut 1s ease both; }
+
+  @keyframes radarIn {
+    0%   { clip-path: circle(0% at 50% 50%); filter: brightness(2.3) saturate(1.7); }
+    65%  { clip-path: circle(88% at 50% 50%); }
+    100% { clip-path: circle(150% at 50% 50%); filter: none; }
+  }
+  @keyframes radarOut {
+    0%   { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(.9); filter: blur(7px) brightness(.6); }
+  }
+
+  .stage.switching[data-effect="radar"]::after {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    z-index: 14;
+    pointer-events: none;
+    background: conic-gradient(from 0deg, transparent 0deg, rgba(125, 255, 178, .5) 38deg, transparent 76deg);
+    mix-blend-mode: screen;
+    animation: radarSweep 1s linear both;
+  }
+  @keyframes radarSweep {
+    0%   { opacity: 0; transform: rotate(0deg); }
+    18%  { opacity: 1; }
+    100% { opacity: 0; transform: rotate(360deg); }
+  }
+
+  /* ============ 9. 光闸百叶 SHUTTER ============ */
+  [data-effect="shutter"] .layer.enter { animation: shutterIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="shutter"] .layer.leave { animation: shutterOut 1s cubic-bezier(.2, .8, .2, 1) both; }
+
+  @keyframes shutterIn {
+    0%   { clip-path: inset(50% 0 50% 0); filter: brightness(2.4); }
+    22%  { clip-path: inset(44% 0 44% 0); }
+    44%  { clip-path: inset(33% 0 33% 0); }
+    66%  { clip-path: inset(18% 0 18% 0); }
+    84%  { clip-path: inset(6% 0 6% 0); filter: brightness(1.25); }
+    100% { clip-path: inset(0); filter: none; }
+  }
+  @keyframes shutterOut {
+    0%   { clip-path: inset(0); opacity: 1; }
+    30%  { clip-path: inset(0 0 100% 0); opacity: .8; }
+    100% { clip-path: inset(0 0 100% 0); opacity: 0; }
+  }
+
+  .stage.switching[data-effect="shutter"]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 14;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 8%, rgba(94, 242, 255, .16) 8% 9.2%, transparent 9.2% 12%);
+    animation: shutterBars 1s ease both;
+    mix-blend-mode: screen;
+  }
+  @keyframes shutterBars {
+    0%   { opacity: 0; transform: scaleY(1.4); }
+    35%  { opacity: 1; }
+    100% { opacity: 0; transform: scaleY(.4); }
+  }
+
+  /* ============ 10. 隧道穿梭 TUNNEL ============ */
+  [data-effect="tunnel"] .layer.enter { animation: tunnelIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="tunnel"] .layer.leave { animation: tunnelOut 1s cubic-bezier(.4, 0, .6, 1) both; }
+
+  @keyframes tunnelIn {
+    0%   { opacity: 0; transform: perspective(900px) rotateX(26deg) rotateZ(-7deg) scale(.07) translateZ(-650px); filter: blur(18px) brightness(2.5); }
+    55%  { opacity: 1; }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes tunnelOut {
+    0%   { opacity: 1; transform: none; filter: none; }
+    100% { opacity: 0; transform: perspective(900px) rotateX(-22deg) rotateZ(6deg) scale(3.6) translateZ(520px); filter: blur(24px) brightness(2.1); }
+  }
+
+  /* ============ 11. 像素解码 PIXEL ============ */
+  [data-effect="pixel"] .layer.enter { animation: pixelIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="pixel"] .layer.leave { animation: pixelOut 1s ease both; }
+
+  @keyframes pixelIn {
+    0%   { opacity: 0; filter: blur(16px) contrast(4) saturate(2); transform: scale(1.07); }
+    55%  { opacity: 1; filter: blur(3px) contrast(2.2) saturate(1.4); }
+    100% { opacity: 1; filter: none; transform: none; }
+  }
+  @keyframes pixelOut {
+    0%   { opacity: 1; filter: none; }
+    100% { opacity: 0; filter: blur(14px) contrast(3.4) saturate(2); transform: scale(.95); }
+  }
+
+  .stage.switching[data-effect="pixel"]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 14;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(94, 242, 255, .16) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(94, 242, 255, .16) 1px, transparent 1px);
+    background-size: 14px 14px;
+    animation: pixelGrid 1s steps(10, end) both;
+    mix-blend-mode: screen;
+  }
+  @keyframes pixelGrid {
+    0%   { opacity: 0; background-size: 4px 4px; }
+    40%  { opacity: 1; }
+    100% { opacity: 0; background-size: 40px 40px; }
+  }
+
+  /* ============ 12. 断层分裂 SPLIT ============ */
+  [data-effect="split"] .layer.enter { animation: splitIn 1s cubic-bezier(.2, .8, .2, 1) both; }
+  [data-effect="split"] .layer.leave { animation: splitOut 1s cubic-bezier(.4, 0, .6, 1) both; }
+
+  @keyframes splitIn {
+    0%   { opacity: 0; transform: translateY(-42%) scaleY(.45); filter: brightness(2.1); }
+    55%  { opacity: 1; transform: translateY(7%) scaleY(1.03); }
+    100% { opacity: 1; transform: none; filter: none; }
+  }
+  @keyframes splitOut {
+    0%   { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(42%) scaleY(.45); filter: brightness(.5); }
+  }
+
+  .stage.switching[data-effect="split"]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    z-index: 14;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #fff 20%, var(--cyan) 50%, #fff 80%, transparent);
+    box-shadow: 0 0 26px 6px rgba(94, 242, 255, .6);
+    animation: splitSeam 1s ease both;
+  }
+  @keyframes splitSeam {
+    0%   { opacity: 0; transform: scaleX(0); }
+    30%  { opacity: 1; transform: scaleX(1); }
+    70%  { opacity: 1; transform: scaleX(1); }
+    100% { opacity: 0; transform: scaleX(1); }
+  }
+
+  /* ============ 13. 数据打字 TYPEWRITER ============ */
+  [data-effect="typewriter"] .layer.enter { animation: typeIn 1.05s steps(26, end) both; }
+  [data-effect="typewriter"] .layer.leave { animation: typeOut .9s ease both; }
+
+  @keyframes typeIn {
+    0%   { clip-path: inset(0 100% 0 0); filter: brightness(1.5); }
+    100% { clip-path: inset(0 0 0 0); filter: none; }
+  }
+  @keyframes typeOut {
+    0%   { opacity: 1; filter: none; }
+    100% { opacity: 0; filter: blur(4px) brightness(.6); }
+  }
+
+  .stage.switching[data-effect="typewriter"]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    z-index: 14;
+    pointer-events: none;
+    background: var(--cyan);
+    box-shadow: 0 0 18px 3px rgba(94, 242, 255, .8);
+    animation: typeCaret 1.05s steps(26, end) both;
+  }
+  @keyframes typeCaret {
+    0%   { left: 0; opacity: 1; }
+    88%  { opacity: 1; }
+    100% { left: 100%; opacity: 0; }
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px clamp(18px, 4vw, 40px) 30px;
+  }
+
+  #status {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    color: var(--muted);
+  }
+  #status b { color: var(--cyan); font-weight: 600; }
+
+  .controls { display: flex; align-items: center; gap: 14px; }
+
+  #next {
+    appearance: none;
+    border: 1px solid rgba(94, 242, 255, .35);
+    background: linear-gradient(135deg, rgba(94, 242, 255, .16), rgba(74, 168, 255, .1));
+    color: #bff4ff;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: .12em;
+    padding: 10px 18px;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: box-shadow .2s, border-color .2s;
+  }
+  #next:hover { box-shadow: 0 0 28px rgba(94, 242, 255, .3); border-color: rgba(94, 242, 255, .6); }
+
+  .auto { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+  .auto input { accent-color: var(--cyan); }
+
+  @media (max-width: 640px) {
+    .grid3 { grid-template-columns: 1fr 1fr; }
+    .metric b { font-size: 18px; }
+  }
+
+  /* ============ 优化：可访问性 / 指示器 / 焦点 ============ */
+  .stage:focus-visible {
+    outline: 2px solid rgba(94, 242, 255, .7);
+    outline-offset: 4px;
+  }
+
+  .dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(94, 242, 255, .22);
+    transition: width .3s cubic-bezier(.2, .8, .2, 1), background .3s, box-shadow .3s;
+  }
+  .dots i.on {
+    width: 18px;
+    background: var(--cyan);
+    box-shadow: 0 0 12px rgba(94, 242, 255, .7);
+  }
+
+  #effects button:focus-visible,
+  #next:focus-visible,
+  .auto:focus-within {
+    outline: 2px solid rgba(94, 242, 255, .55);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: .001ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: .001ms !important;
+    }
+    .reveal {
+      opacity: 1 !important;
+      transform: none !important;
+      filter: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Transition Lab / 13 Effects</div>
+    <h1>科技感页面切换动效</h1>
+    <p>点击下方效果按钮逐个预览；也可以点击画面、按空格键切换。所有动效均为纯 CSS，无依赖，并尊重系统「减少动效」偏好。</p>
+  </header>
+
+  <nav id="effects"></nav>
+
+  <main>
+    <div class="stage" id="stage" data-effect="glitch">
+      <div class="scanlines"></div>
+    </div>
+  </main>
+
+  <footer>
+    <div id="status"></div>
+    <div class="dots" id="dots"></div>
+    <div class="controls">
+      <label class="auto"><input type="checkbox" id="auto" /> 自动播放</label>
+      <button id="next" type="button">切换页面 →</button>
+    </div>
+  </footer>
+
+  <script>
+    const pages = [
+      `
+      <div class="page">
+        <div class="hud-head"><span>SYS / 01 · TELEMETRY</span><span class="live"><i></i>LIVE</span></div>
+        <div>
+          <div class="hud-sub">System Overview</div>
+          <h2 class="hud-title">系统总览</h2>
+        </div>
+        <div class="grid3">
+          <div class="metric"><span>吞吐量</span><b>98.4%</b></div>
+          <div class="metric"><span>延迟</span><b>12ms</b></div>
+          <div class="metric"><span>在线节点</span><b>248</b></div>
+        </div>
+        <div class="stack">
+          <div class="row"><span>核心负载</span><em>72%</em></div>
+          <div class="bar"><i style="width:72%"></i></div>
+          <div class="row"><span>内存占用</span><em>54%</em></div>
+          <div class="bar"><i style="width:54%;background:linear-gradient(90deg,#a78bfa,#5ef2ff)"></i></div>
+          <div class="row"><span>带宽</span><em>31%</em></div>
+          <div class="bar"><i style="width:31%;background:linear-gradient(90deg,#7dffb2,#5ef2ff)"></i></div>
+        </div>
+      </div>`,
+      `
+      <div class="page">
+        <div class="hud-head"><span>NET / 02 · MESH</span><span class="live"><i></i>248 ONLINE</span></div>
+        <div>
+          <div class="hud-sub">Network Status</div>
+          <h2 class="hud-title">节点网络</h2>
+        </div>
+        <div class="nodes">
+          <div class="node"><span class="dot"></span>NODE-ATLAS-01<em>12ms</em></div>
+          <div class="node"><span class="dot"></span>NODE-ORION-07<em>18ms</em></div>
+          <div class="node"><span class="dot warn"></span>NODE-VEGA-03<em>64ms</em></div>
+          <div class="node"><span class="dot off"></span>NODE-LYRA-11<em>OFFLINE</em></div>
+        </div>
+      </div>`,
+      `
+      <div class="page">
+        <div class="hud-head"><span>SEQ / 03 · IGNITION</span><span class="live"><i></i>ARMED</span></div>
+        <div>
+          <div class="hud-sub">Launch Sequence</div>
+          <h2 class="hud-title">发射序列</h2>
+        </div>
+        <div class="countdown">T-00:00:42</div>
+        <div class="bar big"><i style="width:86%"></i></div>
+        <div class="grid3">
+          <div class="metric"><span>推进器</span><b>ONLINE</b></div>
+          <div class="metric"><span>燃料</span><b>86%</b></div>
+          <div class="metric"><span>航线</span><b>LOCKED</b></div>
+        </div>
+      </div>`,
+    ];
+
+    const EFFECTS = [
+      { id: 'glitch', name: '故障扫描', en: 'GLITCH SCAN' },
+      { id: 'flip3d', name: '3D 翻页', en: '3D FLIP' },
+      { id: 'iris', name: '全息虹膜', en: 'HOLO IRIS' },
+      { id: 'curtain', name: '激光帘幕', en: 'LASER CURTAIN' },
+      { id: 'warp', name: '曲速穿越', en: 'WARP JUMP' },
+      { id: 'matrix', name: '数据流', en: 'DATA STREAM' },
+      { id: 'slideHud', name: 'HUD 滑移', en: 'HUD SLIDE' },
+      { id: 'radar', name: '雷达扫描', en: 'RADAR SWEEP' },
+      { id: 'shutter', name: '光闸百叶', en: 'SHUTTER' },
+      { id: 'tunnel', name: '隧道穿梭', en: 'TUNNEL' },
+      { id: 'pixel', name: '像素解码', en: 'PIXEL DECODE' },
+      { id: 'split', name: '断层分裂', en: 'FAULT SPLIT' },
+      { id: 'typewriter', name: '数据打字', en: 'TYPEWRITER' },
+    ];
+
+    const DURATION = 1080;
+    const PAGE_NAMES = ['系统总览', '节点网络', '发射序列'];
+    const STORE_EFFECT = 'transition-lab:effect';
+    const STORE_AUTO = 'transition-lab:auto';
+
+    const stage = document.getElementById('stage');
+    const nav = document.getElementById('effects');
+    const statusEl = document.getElementById('status');
+    const dotsEl = document.getElementById('dots');
+    const nextBtn = document.getElementById('next');
+    const autoBox = document.getElementById('auto');
+
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let index = 0;
+    let busy = false;
+    let autoTimer = null;
+    let activeEffect = localStorage.getItem(STORE_EFFECT) || 'glitch';
+    if (!EFFECTS.some((item) => item.id === activeEffect)) activeEffect = 'glitch';
+    stage.dataset.effect = activeEffect;
+
+    function renderDots() {
+      dotsEl.innerHTML = pages.map((_, i) => '<i class="' + (i === index ? 'on' : '') + '"></i>').join('');
+    }
+
+    function updateStatus() {
+      const effect = EFFECTS.find((item) => item.id === activeEffect);
+      statusEl.innerHTML =
+        '当前效果 <b>' + (effect ? effect.name : activeEffect) + '</b> · 页面 ' +
+        (index + 1) + ' / ' + pages.length + ' · ' + (PAGE_NAMES[index] || '');
+      renderDots();
+    }
+
+    function mount() {
+      const current = document.createElement('div');
+      current.className = 'layer current enter';
+      current.innerHTML = pages[index].html;
+      stage.appendChild(current);
+      stagger(current);
+      updateStatus();
+      window.setTimeout(() => current.classList.remove('enter'), DURATION);
+    }
+
+    function updateActive() {
+      nav.querySelectorAll('button').forEach((btn) => {
+        const on = btn.dataset.fx === activeEffect;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      updateStatus();
+    }
+
+    function stagger(root) {
+      const items = root.querySelectorAll(
+        '.hud-sub, .hud-title, .metric, .metric span, .metric b, .node, .row, .bar, .countdown, .grid3'
+      );
+      items.forEach((el, i) => {
+        el.classList.add('reveal');
+        el.style.animationDelay = (i * 45) + 'ms';
+      });
+
+      // 数值滚动（纯视觉，不改变真实数据）
+      root.querySelectorAll('.metric b').forEach((el) => {
+        const raw = el.textContent.trim();
+        const match = raw.match(/^([\d.]+)(.*)$/);
+        if (!match) return;
+        const target = parseFloat(match[1]);
+        const suffix = match[2];
+        if (!Number.isFinite(target)) return;
+        const start = performance.now();
+        const dur = 750;
+        const tick = (now) => {
+          const p = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const value = Math.round(target * eased * 10) / 10;
+          el.textContent = value + suffix;
+          if (p < 1) requestAnimationFrame(tick);
+        };
+        el.textContent = '0' + suffix;
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function switchPage() {
+      if (busy) return;
+      const current = stage.querySelector('.layer.current');
+      if (!current) return;
+      busy = true;
+      stage.classList.add('switching');
+
+      index = (index + 1) % pages.length;
+      const incoming = document.createElement('div');
+      incoming.className = 'layer incoming';
+      incoming.innerHTML = pages[index].html;
+      stage.appendChild(incoming);
+
+      void incoming.offsetWidth;
+      current.classList.add('leave');
+      incoming.classList.add('enter');
+      stagger(incoming);
+      updateStatus();
+
+      window.setTimeout(() => {
+        current.remove();
+        incoming.classList.remove('incoming', 'enter');
+        incoming.classList.add('current');
+        stage.classList.remove('switching');
+        busy = false;
+        updateStatus();
+      }, DURATION);
+    }
+
+    EFFECTS.forEach((effect) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.fx = effect.id;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = '<b>' + effect.name + '</b><span>' + effect.en + '</span>';
+      btn.addEventListener('click', () => {
+        activeEffect = effect.id;
+        stage.dataset.effect = effect.id;
+        localStorage.setItem(STORE_EFFECT, effect.id);
+        updateActive();
+        switchPage();
+      });
+      nav.appendChild(btn);
+    });
+
+    stage.addEventListener('click', switchPage);
+    stage.tabIndex = 0;
+    stage.setAttribute('role', 'button');
+    stage.setAttribute('aria-label', '切换页面');
+    stage.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.code === 'Space') {
+        event.preventDefault();
+        event.stopPropagation();
+        switchPage();
+      }
+    });
+    nextBtn.addEventListener('click', switchPage);
+
+    window.addEventListener('keydown', (event) => {
+      if (event.code !== 'Space') return;
+      const tag = (event.target && event.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+      event.preventDefault();
+      switchPage();
+    });
+
+    function startAuto() {
+      stopAuto();
+      autoTimer = window.setInterval(switchPage, 2800);
+    }
+    function stopAuto() {
+      if (autoTimer) {
+        window.clearInterval(autoTimer);
+        autoTimer = null;
+      }
+    }
+
+    autoBox.addEventListener('change', () => {
+      if (autoBox.checked) {
+        localStorage.setItem(STORE_AUTO, '1');
+        startAuto();
+      } else {
+        localStorage.removeItem(STORE_AUTO);
+        stopAuto();
+      }
+    });
+
+    prefersReduced.addEventListener('change', () => {
+      if (prefersReduced.matches) {
+        autoBox.checked = false;
+        stopAuto();
+      }
+    });
+
+    if (localStorage.getItem(STORE_AUTO) === '1') {
+      autoBox.checked = true;
+      startAuto();
+    }
+
+    mount();
+    updateActive();
+  </script>
+</body>
+</html>

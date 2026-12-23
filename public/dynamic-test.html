@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>在研项目 · 动态测试</title>
+<style>
+  :root {
+    --bg: #080b10;
+    --panel: #0f141c;
+    --line: rgba(255, 255, 255, 0.08);
+    --text: #e6edf6;
+    --muted: #8b98ab;
+    --faint: #5d6b7e;
+    --brand: #66b8ef;
+    --mint: #4ade9f;
+    --rose: #fb7185;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 20px 60px;
+    background: radial-gradient(1200px 600px at 20% -10%, rgba(63, 151, 219, 0.18), transparent 60%), var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 18px; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .sub { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+  .panel {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)), var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  input, select {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  input:focus, select:focus { border-color: rgba(102, 184, 239, 0.5); }
+  input::placeholder { color: var(--faint); }
+  button {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    font-size: 12.5px;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.09); }
+  button.primary {
+    background: linear-gradient(135deg, #2f8fd4, #66b8ef);
+    border: 0;
+    color: #04121d;
+    font-weight: 600;
+  }
+  button.ghost { background: transparent; }
+  button.danger { color: var(--rose); }
+  button.icon { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; }
+  .list { display: grid; gap: 10px; margin-top: 12px; }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .card .title { font-weight: 600; font-size: 13.5px; }
+  .card .meta { color: var(--faint); font-size: 11px; }
+  .grow { flex: 1; min-width: 120px; }
+  .task {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .task + .task { margin-top: 8px; }
+  .task .t-title { flex: 1; min-width: 140px; font-size: 12.5px; }
+  .task.done .t-title { color: var(--faint); text-decoration: line-through; }
+  .pill { border-radius: 6px; padding: 2px 6px; font-size: 10px; }
+  .p-high { color: var(--rose); background: rgba(251, 113, 133, 0.12); }
+  .p-mid { color: var(--amber); background: rgba(251, 191, 36, 0.12); }
+  .p-low { color: var(--faint); background: rgba(255, 255, 255, 0.05); }
+  .s-todo { color: var(--faint); }
+  .s-doing { color: var(--brand); }
+  .s-done { color: var(--mint); }
+  .empty { color: var(--faint); font-size: 12px; padding: 14px 0; }
+  .test-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  .test-list li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .badge { min-width: 46px; text-align: center; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 600; }
+  .badge.pass { color: #04121d; background: var(--mint); }
+  .badge.fail { color: #fff; background: var(--rose); }
+  .summary { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .summary.ok { color: var(--mint); }
+  .summary.bad { color: var(--rose); }
+  .hint { color: var(--faint); font-size: 11px; }
+  .sep { height: 1px; background: var(--line); margin: 14px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>在研项目 · 动态测试</h1>
+    <p class="sub">独立页面，不依赖主应用构建。用于验证「项目创建 / 查看 / 任务增删改」逻辑，数据保存在浏览器 localStorage。</p>
+  </header>
+
+  <section class="panel">
+    <div class="row">
+      <button class="primary" id="run-tests">运行测试</button>
+      <button class="ghost danger" id="reset-data">重置本地数据</button>
+      <span class="summary" id="summary">尚未运行</span>
+    </div>
+    <ul class="test-list" id="test-results"></ul>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <input id="project-title" class="grow" placeholder="项目名称（支持中文，例如：极夜协议）" />
+      <input id="project-owner" placeholder="负责人（可选）" style="width: 150px" />
+      <button class="primary" id="create-project">创建项目</button>
+    </div>
+    <div class="sep"></div>
+    <div class="row">
+      <strong style="font-size: 13px">项目列表</strong>
+      <span class="hint" id="project-count"></span>
+    </div>
+    <div class="list" id="project-list"></div>
+  </section>
+
+  <section class="panel" id="detail-panel" hidden>
+    <div class="row">
+      <strong id="detail-title" style="font-size: 14px"></strong>
+      <span class="hint" id="detail-meta"></span>
+      <button class="ghost" id="close-detail" style="margin-left: auto">关闭</button>
+    </div>
+    <div class="sep"></div>
+    <div class="row">
+      <input id="task-title" class="grow" placeholder="任务标题，回车添加" />
+      <select id="task-priority">
+        <option value="mid">中优先级</option>
+        <option value="high">高优先级</option>
+        <option value="low">低优先级</option>
+      </select>
+      <input id="task-assignee" placeholder="负责人（可选）" style="width: 130px" />
+      <button class="primary" id="add-task">添加任务</button>
+    </div>
+    <div class="list" id="task-list"></div>
+  </section>
+</div>
+
+<script>
+  const KEY = 'steamline:dynamicTest:projects'
+  const PRIORITY_LABEL = { high: '高优先级', mid: '中优先级', low: '低优先级' }
+  const STATUS_LABEL = { todo: '待办', doing: '进行中', done: '已完成' }
+
+  const makeId = (title, used) => {
+    const base =
+      String(title || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'dev'
+    let id = base
+    let n = 2
+    while (used.has(id)) {
+      id = base + '-' + n
+      n += 1
+    }
+    return id
+  }
+
+  const createProject = (state, title, owner) => {
+    const used = new Set(state.map((p) => p.id))
+    const project = {
+      id: makeId(title, used),
+      title: String(title).trim(),
+      owner: String(owner || '').trim(),
+      tasks: [],
+    }
+    return { state: state.concat([project]), project }
+  }
+
+  const addTask = (state, projectId, title, priority, assignee) => {
+    const task = {
+      id: 't-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      title: String(title).trim(),
+      status: 'todo',
+      priority: priority || 'mid',
+      assignee: String(assignee || '').trim(),
+    }
+    return state.map((p) => (p.id === projectId ? { ...p, tasks: p.tasks.concat([task]) } : p))
+  }
+
+  const updateTask = (state, projectId, taskId, patch) =>
+    state.map((p) =>
+      p.id === projectId
+        ? { ...p, tasks: p.tasks.map((t) => (t.id === taskId ? { ...t, ...patch } : t)) }
+        : p,
+    )
+
+  const removeTask = (state, projectId, taskId) =>
+    state.map((p) =>
+      p.id === projectId ? { ...p, tasks: p.tasks.filter((t) => t.id !== taskId) } : p,
+    )
+
+  const removeProject = (state, projectId) => state.filter((p) => p.id !== projectId)
+
+  const nextStatus = (status) => (status === 'done' ? 'todo' : status === 'todo' ? 'doing' : 'done')
+
+  const load = () => {
+    try {
+      const raw = localStorage.getItem(KEY)
+      const arr = raw ? JSON.parse(raw) : []
+      return Array.isArray(arr) ? arr : []
+    } catch {
+      return []
+    }
+  }
+  const save = (state) => localStorage.setItem(KEY, JSON.stringify(state))
+
+  let projects = load()
+  let activeId = null
+  let editingTaskId = null
+
+  const $ = (id) => document.getElementById(id)
+
+  const persist = (next) => {
+    projects = next
+    save(projects)
+    render()
+  }
+
+  const render = () => {
+    renderProjects()
+    renderDetail()
+  }
+
+  const renderProjects = () => {
+    const list = $('project-list')
+    $('project-count').textContent = projects.length ? '共 ' + projects.length + ' 个' : ''
+    if (!projects.length) {
+      list.innerHTML = '<div class="empty">还没有项目，在上方输入名称创建第一个。</div>'
+      return
+    }
+    list.innerHTML = ''
+    projects.forEach((p) => {
+      const card = document.createElement('div')
+      card.className = 'card'
+
+      const info = document.createElement('div')
+      info.className = 'grow'
+      const title = document.createElement('div')
+      title.className = 'title'
+      title.textContent = p.title
+      const meta = document.createElement('div')
+      meta.className = 'meta'
+      meta.textContent = (p.owner ? p.owner + ' · ' : '') + p.tasks.length + ' 个任务 · id: ' + p.id
+      info.append(title, meta)
+
+      const open = document.createElement('button')
+      open.textContent = activeId === p.id ? '正在查看' : '查看 / 编辑'
+      open.onclick = () => {
+        activeId = p.id
+        editingTaskId = null
+        render()
+      }
+
+      const del = document.createElement('button')
+      del.className = 'ghost danger icon'
+      del.title = '删除项目'
+      del.textContent = '✕'
+      del.onclick = () => {
+        if (!confirm('确定删除项目「' + p.title + '」？')) return
+        if (activeId === p.id) activeId = null
+        persist(removeProject(projects, p.id))
+      }
+
+      card.append(info, open, del)
+      list.append(card)
+    })
+  }
+
+  const renderDetail = () => {
+    const panel = $('detail-panel')
+    const project = projects.find((p) => p.id === activeId)
+    if (!project) {
+      panel.hidden = true
+      return
+    }
+    panel.hidden = false
+    $('detail-title').textContent = project.title
+    const done = project.tasks.filter((t) => t.status === 'done').length
+    $('detail-meta').textContent =
+      project.tasks.length + ' 个任务 · 已完成 ' + done + ' · id: ' + project.id
+
+    const list = $('task-list')
+    list.innerHTML = ''
+    if (!project.tasks.length) {
+      list.innerHTML = '<div class="empty">还没有任务，在上方输入标题回车添加。</div>'
+      return
+    }
+    project.tasks.forEach((task) => list.append(renderTask(project, task)))
+  }
+
+  const renderTask = (project, task) => {
+    const row = document.createElement('div')
+    row.className = 'task' + (task.status === 'done' ? ' done' : '')
+
+    if (editingTaskId === task.id) {
+      const title = document.createElement('input')
+      title.value = task.title
+      title.className = 'grow'
+
+      const priority = document.createElement('select')
+      ;['high', 'mid', 'low'].forEach((value) => {
+        const option = document.createElement('option')
+        option.value = value
+        option.textContent = PRIORITY_LABEL[value]
+        if (task.priority === value) option.selected = true
+        priority.append(option)
+      })
+
+      const assignee = document.createElement('input')
+      assignee.value = task.assignee || ''
+      assignee.placeholder = '负责人'
+      assignee.style.width = '120px'
+
+      const ok = document.createElement('button')
+      ok.className = 'primary'
+      ok.textContent = '保存'
+      ok.onclick = () => {
+        const nextTitle = title.value.trim()
+        if (!nextTitle) return
+        editingTaskId = null
+        persist(
+          updateTask(projects, project.id, task.id, {
+            title: nextTitle,
+            priority: priority.value,
+            assignee: assignee.value.trim(),
+          }),
+        )
+      }
+
+      const cancel = document.createElement('button')
+      cancel.className = 'ghost'
+      cancel.textContent = '取消'
+      cancel.onclick = () => {
+        editingTaskId = null
+        render()
+      }
+
+      row.append(title, priority, assignee, ok, cancel)
+      return row
+    }
+
+    const status = document.createElement('button')
+    status.className = 'icon s-' + task.status
+    status.title = STATUS_LABEL[task.status] + ' · 点击切换'
+    status.textContent = task.status === 'done' ? '✓' : task.status === 'doing' ? '◐' : '○'
+    status.onclick = () => {
+      persist(updateTask(projects, project.id, task.id, { status: nextStatus(task.status) }))
+    }
+
+    const title = document.createElement('span')
+    title.className = 't-title'
+    title.textContent = task.title
+
+    const priority = document.createElement('span')
+    priority.className = 'pill p-' + task.priority
+    priority.textContent = PRIORITY_LABEL[task.priority]
+
+    const statusText = document.createElement('span')
+    statusText.className = 'pill s-' + task.status
+    statusText.textContent = STATUS_LABEL[task.status]
+
+    const assignee = document.createElement('span')
+    assignee.className = 'hint'
+    assignee.textContent = task.assignee || ''
+
+    const edit = document.createElement('button')
+    edit.className = 'ghost icon'
+    edit.title = '编辑任务'
+    edit.textContent = '✎'
+    edit.onclick = () => {
+      editingTaskId = task.id
+      render()
+    }
+
+    const del = document.createElement('button')
+    del.className = 'ghost danger icon'
+    del.title = '删除任务'
+    del.textContent = '✕'
+    del.onclick = () => persist(removeTask(projects, project.id, task.id))
+
+    row.append(status, title, priority, statusText, assignee, edit, del)
+    return row
+  }
+
+  const createFromForm = () => {
+    const title = $('project-title').value.trim()
+    if (!title) {
+      $('project-title').focus()
+      return
+    }
+    const result = createProject(projects, title, $('project-owner').value)
+    $('project-title').value = ''
+    $('project-owner').value = ''
+    activeId = result.project.id
+    editingTaskId = null
+    persist(result.state)
+  }
+
+  $('create-project').onclick = createFromForm
+  $('project-title').onkeydown = (event) => {
+    if (event.key === 'Enter') createFromForm()
+  }
+
+  const addTaskFromForm = () => {
+    if (!activeId) return
+    const title = $('task-title').value.trim()
+    if (!title) {
+      $('task-title').focus()
+      return
+    }
+    const priority = $('task-priority').value
+    const assignee = $('task-assignee').value
+    $('task-title').value = ''
+    $('task-assignee').value = ''
+    persist(addTask(projects, activeId, title, priority, assignee))
+  }
+
+  $('add-task').onclick = addTaskFromForm
+  $('task-title').onkeydown = (event) => {
+    if (event.key === 'Enter') addTaskFromForm()
+  }
+
+  $('close-detail').onclick = () => {
+    activeId = null
+    editingTaskId = null
+    render()
+  }
+
+  $('reset-data').onclick = () => {
+    if (!confirm('清空本页面在 localStorage 中的测试数据？')) return
+    projects = []
+    activeId = null
+    editingTaskId = null
+    save(projects)
+    render()
+  }
+
+  const runTests = () => {
+    const results = []
+    const check = (name, fn) => {
+      try {
+        fn()
+        results.push({ name, pass: true })
+      } catch (error) {
+        results.push({ name, pass: false, error: error.message })
+      }
+    }
+    const assert = (condition, message) => {
+      if (!condition) throw new Error(message)
+    }
+
+    check('中文项目名能生成非空 id', () => {
+      const id = makeId('极夜协议', new Set())
+      assert(id.length > 0, 'id 为空')
+      assert(id !== '-', 'id 是无效字符')
+    })
+
+    check('重复项目名 id 自动递增', () => {
+      const first = makeId('极夜协议', new Set())
+      const second = makeId('极夜协议', new Set([first]))
+      assert(first !== second, 'id 重复：' + first)
+    })
+
+    check('创建项目后可查询到', () => {
+      const { state, project } = createProject([], '测试项目', 'Kai')
+      assert(state.length === 1, '项目数不是 1')
+      assert(state[0].id === project.id, '找不到刚创建的项目')
+      assert(state[0].title === '测试项目', '标题不匹配')
+    })
+
+    check('连续创建两个中文项目 id 不冲突', () => {
+      let state = []
+      const a = createProject(state, '第一个项目', '')
+      state = a.state
+      const b = createProject(state, '第二个项目', '')
+      state = b.state
+      assert(a.project.id !== b.project.id, '两个项目 id 相同：' + a.project.id)
+      assert(state.length === 2, '项目数不是 2')
+    })
+
+    check('添加任务后数量 +1', () => {
+      let state = createProject([], '任务项目', '').state
+      const projectId = state[0].id
+      state = addTask(state, projectId, '写测试', 'high', 'Lin')
+      assert(state[0].tasks.length === 1, '任务数不是 1')
+      assert(state[0].tasks[0].priority === 'high', '优先级不匹配')
+    })
+
+    check('任务状态循环 todo → doing → done → todo', () => {
+      let state = createProject([], '状态项目', '').state
+      const projectId = state[0].id
+      state = addTask(state, projectId, '状态任务', 'mid', '')
+      const taskId = state[0].tasks[0].id
+      state = updateTask(state, projectId, taskId, { status: nextStatus(state[0].tasks[0].status) })
+      assert(state[0].tasks[0].status === 'doing', '第一次切换不是 doing')
+      state = updateTask(state, projectId, taskId, { status: nextStatus(state[0].tasks[0].status) })
+      assert(state[0].tasks[0].status === 'done', '第二次切换不是 done')
+      state = updateTask(state, projectId, taskId, { status: nextStatus(state[0].tasks[0].status) })
+      assert(state[0].tasks[0].status === 'todo', '第三次切换不是 todo')
+    })
+
+    check('编辑任务标题/优先级/负责人', () => {
+      let state = createProject([], '编辑项目', '').state
+      const projectId = state[0].id
+      state = addTask(state, projectId, '旧标题', 'low', '')
+      const taskId = state[0].tasks[0].id
+      state = updateTask(state, projectId, taskId, {
+        title: '新标题',
+        priority: 'high',
+        assignee: 'Momo',
+      })
+      const task = state[0].tasks[0]
+      assert(task.title === '新标题', '标题未更新')
+      assert(task.priority === 'high', '优先级未更新')
+      assert(task.assignee === 'Momo', '负责人未更新')
+    })
+
+    check('删除任务后数量 -1', () => {
+      let state = createProject([], '删除项目', '').state
+      const projectId = state[0].id
+      state = addTask(state, projectId, '待删除', 'mid', '')
+      const taskId = state[0].tasks[0].id
+      state = removeTask(state, projectId, taskId)
+      assert(state[0].tasks.length === 0, '任务未删除')
+    })
+
+    check('删除项目后列表为空', () => {
+      const state = createProject([], '待删项目', '').state
+      const next = removeProject(state, state[0].id)
+      assert(next.length === 0, '项目未删除')
+    })
+
+    const list = $('test-results')
+    list.innerHTML = ''
+    results.forEach((result) => {
+      const item = document.createElement('li')
+      const badge = document.createElement('span')
+      badge.className = 'badge ' + (result.pass ? 'pass' : 'fail')
+      badge.textContent = result.pass ? 'PASS' : 'FAIL'
+      const text = document.createElement('span')
+      text.textContent = result.name + (result.pass ? '' : '：' + result.error)
+      item.append(badge, text)
+      list.append(item)
+    })
+
+    const passed = results.filter((r) => r.pass).length
+    const summary = $('summary')
+    summary.textContent = passed + ' / ' + results.length + ' 通过'
+    summary.className = 'summary ' + (passed === results.length ? 'ok' : 'bad')
+  }
+
+  $('run-tests').onclick = runTests
+  render()
+</script>
+</body>
+</html>
