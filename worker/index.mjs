@@ -29,11 +29,21 @@ async function body(request) {
   try { return JSON.parse(new TextDecoder().decode(bytes)) } catch { throw new HttpError(400, 'JSON 格式错误') }
 }
 
+const allowed = (env, userId, login) => {
+  const id = String(env.ALLOWED_GITHUB_ID ?? '').trim()
+  const name = String(env.ALLOWED_GITHUB_LOGIN ?? '').trim().toLowerCase()
+  if (id && String(userId) === id) return true
+  return Boolean(name) && String(login ?? '').toLowerCase() === name
+}
+const allowlistConfigured = (env) =>
+  (/^\d+$/.test(String(env.ALLOWED_GITHUB_ID ?? '').trim())) ||
+  /^[a-z\d](?:[a-z\d-]{0,38})$/i.test(String(env.ALLOWED_GITHUB_LOGIN ?? '').trim())
+
 async function identity(request, env) {
   const sid = cookies(request)[SESSION]
   if (!sid || sid.length > 100) return null
   const row = await env.DB.prepare('SELECT * FROM sessions WHERE id = ? AND expires_at > ?').bind(sid, Date.now()).first()
-  return row && String(row.user_id) === String(env.ALLOWED_GITHUB_ID) ? row : null
+  return row && allowed(env, row.user_id, row.login) ? row : null
 }
 
 async function rate(env, key, maximum) {
@@ -51,7 +61,7 @@ async function github(url, init) {
 }
 
 async function oauth(request, env, url) {
-  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !/^\d+$/.test(env.ALLOWED_GITHUB_ID ?? '')) throw new HttpError(503, '尚未配置 GitHub 登录和账号白名单')
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !allowlistConfigured(env)) throw new HttpError(503, '尚未配置 GitHub 登录和账号白名单')
   const callback = `${url.origin}/api/auth/callback`
   if (url.pathname === '/api/auth/login') {
     await rate(env, `login:${request.headers.get('CF-Connecting-IP') ?? 'local'}`, 15)
@@ -74,7 +84,8 @@ async function oauth(request, env, url) {
   })
   if (!result.access_token) throw new HttpError(403, 'GitHub 未授权登录，请重试')
   const user = await github('https://api.github.com/user', { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${result.access_token}`, 'User-Agent': 'ProjectManager' } })
-  if (String(user.id) !== String(env.ALLOWED_GITHUB_ID)) throw new HttpError(403, '这个 GitHub 账号没有访问权限')
+  // No repository permissions are requested; only the public profile is read.
+  if (!allowed(env, user.id, user.login)) throw new HttpError(403, '这个 GitHub 账号没有访问权限')
   const sid = token()
   await env.DB.prepare('INSERT INTO sessions(id, user_id, login, expires_at) VALUES (?, ?, ?, ?)').bind(sid, String(user.id), user.login, Date.now() + TTL).run()
   const response = redirect('/', cookie(SESSION, sid, TTL / 1000))
