@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "projectmanager",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "fa4066fa-938b-4fe3-89f3-f6a4f600d3c4",
       "migrations_dir": "migrations"
     }
   ],
